@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EV Route Optimizer</title>
+    <script src='https://api.mapbox.com/mapbox-gl-js/v2.15.0/mapbox-gl.js'></script>
+    <link href='https://api.mapbox.com/mapbox-gl-js/v2.15.0/mapbox-gl.css' rel='stylesheet' />
+    <style>
+        /* (Your CSS remains unchanged) */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .header p {
+            font-size: 1.1rem;
+            opacity: 0.9;
+        }
+
+        .control-panel {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 25px;
+            margin-bottom: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+
+        .route-inputs {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr auto;
+            gap: 15px;
+            align-items: end;
+        }
+
+        .input-group {
+            position: relative;
+        }
+
+        .input-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .input-group input, .input-group select {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: all 0.3s ease;
+        }
+
+        .input-group input:focus, .input-group select:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .optimize-btn {
+            padding: 12px 25px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
+        }
+
+        .optimize-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        .optimize-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .maps-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            height: 500px;
+            margin-bottom: 25px;
+        }
+
+        .map-section {
+            background: white;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            position: relative;
+        }
+
+        .map-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px;
+            text-align: center;
+            font-weight: 600;
+        }
+
+        .map {
+            height: calc(100% - 60px);
+        }
+
+        .analysis-panel {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+
+        .analysis-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 25px;
+        }
+
+        .analysis-card {
+            background: linear-gradient(135deg, #f8f9ff 0%, #e8ecff 100%);
+            border-radius: 12px;
+            padding: 20px;
+            border-left: 4px solid #667eea;
+        }
+
+        .analysis-card h3 {
+            color: #333;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .stat-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid rgba(0,0,0,0.1);
+        }
+
+        .stat-label {
+            color: #666;
+            font-weight: 500;
+        }
+
+        .stat-value {
+            color: #333;
+            font-weight: 600;
+        }
+
+        .charging-stations {
+            grid-column: span 2;
+            background: linear-gradient(135deg, #fff5f5 0%, #ffe5e5 100%);
+            border-left-color: #e53e3e;
+        }
+
+        .station-item {
+            background: white;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            transition: transform 0.2s ease;
+        }
+
+        .station-item:hover {
+            transform: translateY(-2px);
+        }
+
+        .station-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .station-name {
+            font-weight: 600;
+            color: #333;
+        }
+
+        .station-status {
+            padding: 4px 8px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .status-available {
+            background: #c6f6d5;
+            color: #2d7d32;
+        }
+
+        .status-busy {
+            background: #fed7d7;
+            color: #c53030;
+        }
+
+        .station-details {
+            display: flex;
+            gap: 15px;
+            font-size: 14px;
+            color: #666;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .success-indicator {
+            color: #22c55e;
+        }
+
+        .warning-indicator {
+            color: #f59e0b;
+        }
+
+        .error-indicator {
+            color: #ef4444;
+        }
+
+        @media (max-width: 768px) {
+            .route-inputs {
+                grid-template-columns: 1fr;
+            }
+
+            .maps-container {
+                grid-template-columns: 1fr;
+                height: auto;
+            }
+
+            .map-section {
+                height: 400px;
+            }
+
+            .analysis-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .charging-stations {
+                grid-column: span 1;
+            }
+        }
+
+        .tooltip {
+            position: absolute;
+            background: rgba(0,0,0,0.9);
+            color: white;
+            padding: 10px;
+            border-radius: 6px;
+            font-size: 14px;
+            pointer-events: none;
+            z-index: 1000;
+            max-width: 250px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1> EV Route Optimizer</h1>
+            <p>AI-powered route optimization for electric vehicles with smart charging recommendations</p>
+        </div>
+
+        <div class="control-panel">
+            <div class="route-inputs">
+                <div class="input-group">
+                    <label for="from">From</label>
+                    <select id="from">
+                        <option value="vit chennai">VIT Chennai</option>
+                        <option value="anna nagar">Anna Nagar</option>
+                        <option value="t nagar">T. Nagar</option>
+                        <option value="adyar">Adyar</option>
+                        <option value="velachery">Velachery</option>
+                        <option value="porur">Porur</option>
+                    </select>
+                </div>
+                <div class="input-group">
+                    <label for="to">To</label>
+                    <select id="to">
+                        <option value="anna nagar" selected>Anna Nagar</option>
+                        <option value="vit chennai">VIT Chennai</option>
+                        <option value="t nagar">T. Nagar</option>
+                        <option value="adyar">Adyar</option>
+                        <option value="velachery">Velachery</option>
+                        <option value="porur">Porur</option>
+                    </select>
+                </div>
+                <div class="input-group">
+                    <label for="battery">Current Battery (%)</label>
+                    <input type="number" id="battery" value="65" min="10" max="100">
+                </div>
+                <div class="input-group">
+                    <button class="optimize-btn" onclick="optimizeRoute()">
+                        🚗 Optimize Route
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="maps-container">
+            <div class="map-section">
+                <div class="map-header">
+                    📍 Standard Route Map
+                </div>
+                <div id="normal-map" class="map"></div>
+            </div>
+            <div class="map-section">
+                <div class="map-header">
+                    ⚡ AI-Optimized Route Map
+                </div>
+                <div id="optimized-map" class="map"></div>
+            </div>
+        </div>
+
+        <div class="analysis-panel" id="analysis-panel" style="display: none;">
+            <h2 style="margin-bottom: 25px; color: #333; text-align: center;">📊 Route Analysis & Recommendations</h2>
+            <div class="analysis-grid">
+                <div class="analysis-card">
+                    <h3>🔋 Current Vehicle Status</h3>
+                    <div id="vehicle-status"></div>
+                </div>
+                <div class="analysis-card">
+                    <h3>🛣️ Direct Route Analysis</h3>
+                    <div id="direct-route"></div>
+                </div>
+                <div class="analysis-card charging-stations">
+                    <h3>⚡ Recommended Charging Stations</h3>
+                    <div id="charging-stations"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        mapboxgl.accessToken = 'pk.eyJ1IjoiYWhhbWVkMTIzZmFpc2FsIiwiYSI6ImNtOXhud2J0eTAyem8ybHNkbmw1N2piZnYifQ.pzFheIh1DRM2YwFHGpvErQ';
+        
+        let normalMap, optimizedMap;
+        let currentRouteData = null;
+
+        // Initialize maps
+        function initMaps() {
+            normalMap = new mapboxgl.Map({
+                container: 'normal-map',
+                style: 'mapbox://styles/mapbox/streets-v12',
+                center: [80.2707, 13.0827],
+                zoom: 10
+            });
+
+            optimizedMap = new mapboxgl.Map({
+                container: 'optimized-map',
+                style: 'mapbox://styles/mapbox/navigation-day-v1',
+                center: [80.2707, 13.0827],
+                zoom: 10
+            });
+
+            // Add navigation control
+            normalMap.addControl(new mapboxgl.NavigationControl());
+            optimizedMap.addControl(new mapboxgl.NavigationControl());
+        }
+
+        // Add markers to map
+        function addMarkers(map, fromCoords, toCoords, stations = [], isOptimized = false) {
+            // Clear existing markers from this specific map
+            map.getCanvasContainer().querySelectorAll('.mapboxgl-marker').forEach(marker => marker.remove());
+
+            // Add start marker
+            new mapboxgl.Marker({color: '#22c55e'})
+                .setLngLat([fromCoords.lng, fromCoords.lat])
+                .setPopup(new mapboxgl.Popup().setHTML('<strong>🚗 Start Location</strong>'))
+                .addTo(map);
+
+            // Add end marker
+            new mapboxgl.Marker({color: '#ef4444'})
+                .setLngLat([toCoords.lng, toCoords.lat])
+                .setPopup(new mapboxgl.Popup().setHTML('<strong>🏁 Destination</strong>'))
+                .addTo(map);
+
+            // Add charging stations for optimized map
+            if (isOptimized && stations.length > 0) {
+                stations.forEach(station => {
+                    new mapboxgl.Marker({color: '#f59e0b'})
+                        .setLngLat([station.lng, station.lat])
+                        .setPopup(new mapboxgl.Popup().setHTML(`
+                            <div>
+                                <strong>⚡ ${station.name}</strong><br>
+                                Power: ${station.power}<br>
+                                Price: ₹${station.price}/kWh<br>
+                                Status: ${station.available ? '✅ Available' : '❌ Busy'}
+                            </div>
+                        `))
+                        .addTo(map);
+                });
+            }
+
+            // Fit bounds to show all markers
+            const bounds = new mapboxgl.LngLatBounds();
+            bounds.extend([fromCoords.lng, fromCoords.lat]);
+            bounds.extend([toCoords.lng, toCoords.lat]);
+            
+            if (isOptimized && stations.length > 0) {
+                stations.forEach(station => {
+                    bounds.extend([station.lng, station.lat]);
+                });
+            }
+
+            map.fitBounds(bounds, {padding: 50});
+        }
+
+        // **NEW: Function to fetch and draw a route from the Mapbox Directions API**
+        async function getRouteAndDraw(map, coordinates, color) {
+            const coordinatesString = coordinates.map(coord => `${coord[0]},${coord[1]}`).join(';');
+            const url = `https://api.mapbox.com/directions/v5/mapbox/driving/${coordinatesString}?geometries=geojson&access_token=${mapboxgl.accessToken}`;
+
+            try {
+                const response = await fetch(url);
+                const data = await response.json();
+                const route = data.routes[0].geometry;
+
+                // Remove existing route layer if it exists
+                if (map.getLayer('route')) {
+                    map.removeLayer('route');
+                }
+                if (map.getSource('route')) {
+                    map.removeSource('route');
+                }
+
+                // Add new route layer
+                map.addSource('route', {
+                    type: 'geojson',
+                    data: {
+                        type: 'Feature',
+                        properties: {},
+                        geometry: route
+                    }
+                });
+
+                map.addLayer({
+                    id: 'route',
+                    type: 'line',
+                    source: 'route',
+                    layout: {
+                        'line-join': 'round',
+                        'line-cap': 'round'
+                    },
+                    paint: {
+                        'line-color': color,
+                        'line-width': 6,
+                        'line-opacity': 0.8
+                    }
+                });
+
+            } catch (error) {
+                console.error('Error fetching route:', error);
+            }
+        }
+
+        // Optimize route function
+        async function optimizeRoute() {
+            const fromValue = document.getElementById('from').value;
+            const toValue = document.getElementById('to').value;
+            const batteryValue = document.getElementById('battery').value;
+
+            if (fromValue === toValue) {
+                alert('Please select different locations for from and to.');
+                return;
+            }
+
+            // Show loading
+            document.getElementById('analysis-panel').style.display = 'block';
+            document.getElementById('analysis-panel').innerHTML = `
+                <div class="loading">
+                    <div class="spinner"></div>
+                    <p>🤖 AI is analyzing your route and optimizing for battery efficiency...</p>
+                </div>
+            `;
+
+            try {
+                const response = await fetch('/api/optimize-route', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        from: fromValue,
+                        to: toValue,
+                        battery: parseInt(batteryValue)
+                    })
+                });
+
+                const data = await response.json();
+                
+                if (data.success) {
+                    currentRouteData = data;
+                    updateMapsAndAnalysis(data);
+                } else {
+                    throw new Error(data.error || 'Optimization failed');
+                }
+            } catch (error) {
+                document.getElementById('analysis-panel').innerHTML = `
+                    <div class="loading">
+                        <p style="color: #ef4444;">❌ Error: ${error.message}</p>
+                    </div>
+                `;
+            }
+        }
+
+        // Update maps and analysis
+        async function updateMapsAndAnalysis(data) {
+            const { from_coords, to_coords, analysis, ev_stations } = data;
+
+            // Update normal map (direct route)
+            addMarkers(normalMap, from_coords, to_coords);
+            getRouteAndDraw(normalMap, [
+                [from_coords.lng, from_coords.lat],
+                [to_coords.lng, to_coords.lat]
+            ], '#667eea');
+
+            // Update optimized map with charging stations
+            const availableStations = ev_stations.filter(station => station.available);
+            addMarkers(optimizedMap, from_coords, to_coords, availableStations, true);
+
+            // Handle optimized route with stops
+            if (analysis.optimized_route && analysis.optimized_route.recommended_stops.length > 0) {
+                const stop = analysis.optimized_route.recommended_stops[0];
+                getRouteAndDraw(optimizedMap, [
+                    [from_coords.lng, from_coords.lat],
+                    [stop.lng, stop.lat],
+                    [to_coords.lng, to_coords.lat]
+                ], '#f59e0b');
+            } else {
+                getRouteAndDraw(optimizedMap, [
+                    [from_coords.lng, from_coords.lat],
+                    [to_coords.lng, to_coords.lat]
+                ], '#f59e0b');
+            }
+            
+            // Update analysis panel
+            updateAnalysisPanel(analysis, ev_stations);
+        }
+
+        // Update analysis panel
+        function updateAnalysisPanel(analysis, stations) {
+            const { direct_route, current_conditions, optimized_route } = analysis;
+            
+            // Your existing code to populate the analysis panel...
+            document.getElementById('analysis-panel').innerHTML = `
+                <h2 style="margin-bottom: 25px; color: #333; text-align: center;">📊 Route Analysis & Recommendations</h2>
+                <div class="analysis-grid">
+                    <div class="analysis-card">
+                        <h3>🔋 Current Vehicle Status</h3>
+                        <div id="vehicle-status">
+                            <div class="stat-item">
+                                <span class="stat-label">Battery Level</span>
+                                <span class="stat-value ${current_conditions.battery_soc < 30 ? 'error-indicator' : current_conditions.battery_soc < 50 ? 'warning-indicator' : 'success-indicator'}">${current_conditions.battery_soc}%</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">Battery Health</span>
+                                <span class="stat-value ${current_conditions.battery_health < 80 ? 'warning-indicator' : 'success-indicator'}">${current_conditions.battery_health}%</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">Traffic Conditions</span>
+                                <span class="stat-value ${current_conditions.traffic_level === 'Heavy' ? 'error-indicator' : current_conditions.traffic_level === 'Moderate' ? 'warning-indicator' : 'success-indicator'}">${current_conditions.traffic_level}</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">Weather Impact</span>
+                                <span class="stat-value ${current_conditions.weather_impact === 'High' ? 'warning-indicator' : 'success-indicator'}">${current_conditions.weather_impact}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="analysis-card">
+                        <h3>🛣️ Direct Route Analysis</h3>
+                        <div id="direct-route">
+                            <div class="stat-item">
+                                <span class="stat-label">Distance</span>
+                                <span class="stat-value">${direct_route.distance} km</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">Estimated Time</span>
+                                <span class="stat-value">${(direct_route.estimated_time / 60).toFixed(1)} hours</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">Energy Required</span>
+                                <span class="stat-value">${direct_route.energy_needed} kWh</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">Battery After Trip</span>
+                                <span class="stat-value ${direct_route.battery_after < 20 ? 'error-indicator' : direct_route.battery_after < 40 ? 'warning-indicator' : 'success-indicator'}">${direct_route.battery_after}%</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">Route Feasible</span>
+                                <span class="stat-value ${direct_route.feasible ? 'success-indicator' : 'error-indicator'}">${direct_route.feasible ? '✅ Yes' : '❌ No'}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="analysis-card charging-stations">
+                        <h3>⚡ ${direct_route.feasible ? 'Available' : 'Recommended'} Charging Stations</h3>
+                        <div id="charging-stations">
+                            ${!direct_route.feasible && optimized_route ? `
+                                <div style="background: #fff3cd; border: 1px solid #ffeaa7; border-radius: 8px; padding: 15px; margin-bottom: 15px;">
+                                    <strong>🚨 Charging Required!</strong><br>
+                                    Your current battery level is insufficient for this journey. Here are recommended charging stops:
+                                </div>
+                                ${optimized_route.recommended_stops.map(station => `
+                                    <div class="station-item" style="border-left: 4px solid #f59e0b;">
+                                        <div class="station-header">
+                                            <div class="station-name">🔋 ${station.name}</div>
+                                            <div class="station-status status-available">RECOMMENDED</div>
+                                        </div>
+                                        <div class="station-details">
+                                            <span>⚡ ${station.power}</span>
+                                            <span>💰 ₹${station.price}/kWh</span>
+                                            <span>📍 ${station.distance_to_route.toFixed(1)} km from route</span>
+                                        </div>
+                                    </div>
+                                `).join('')}
+                                <div style="background: #d1ecf1; border: 1px solid #bee5eb; border-radius: 8px; padding: 15px; margin-top: 15px;">
+                                    <strong>📊 Optimized Route Summary:</strong><br>
+                                    • Total journey time: ${optimized_route.total_time_with_charging.toFixed(1)} hours<br>
+                                    • Charging time: ${optimized_route.charging_time} minutes<br>
+                                    • Final battery level: ${optimized_route.final_battery}%
+                                </div>
+                            ` : stations.map(station => `
+                                <div class="station-item">
+                                    <div class="station-header">
+                                        <div class="station-name">${station.name}</div>
+                                        <div class="station-status ${station.available ? 'status-available' : 'status-busy'}">
+                                            ${station.available ? 'AVAILABLE' : 'BUSY'}
+                                        </div>
+                                    </div>
+                                    <div class="station-details">
+                                        <span>⚡ ${station.power}</span>
+                                        <span>💰 ₹${station.price}/kWh</span>
+                                        <span>📍 View on map</span>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // Initialize maps when page loads
+        window.addEventListener('load', () => {
+            initMaps();
+        });
+
+        // Add hover effects for better UX
+        document.addEventListener('mouseover', (e) => {
+            if (e.target.classList.contains('station-item')) {
+                e.target.style.transform = 'translateY(-3px)';
+                e.target.style.boxShadow = '0 4px 15px rgba(0,0,0,0.15)';
+            }
+        });
+
+        document.addEventListener('mouseout', (e) => {
+            if (e.target.classList.contains('station-item')) {
+                e.target.style.transform = 'translateY(0)';
+                e.target.style.boxShadow = '0 2px 8px rgba(0,0,0,0.1)';
+            }
+        });
+
+        // Add tooltip functionality for better user experience
+        function showTooltip(element, text) {
+            const tooltip = document.createElement('div');
+            tooltip.className = 'tooltip';
+            tooltip.textContent = text;
+            document.body.appendChild(tooltip);
+
+            const rect = element.getBoundingClientRect();
+            tooltip.style.left = rect.left + 'px';
+            tooltip.style.top = (rect.top - tooltip.offsetHeight - 5) + 'px';
+
+            setTimeout(() => {
+                if (tooltip.parentNode) {
+                    tooltip.parentNode.removeChild(tooltip);
+                }
+            }, 3000);
+        }
+
+        // Add click handlers for station items to show on map
+        document.addEventListener('click', (e) => {
+            if (e.target.closest('.station-item')) {
+                const stationName = e.target.closest('.station-item').querySelector('.station-name').textContent;
+                showTooltip(e.target, `${stationName} - Click on map marker for more details`);
+            }
+        });
+
+        // Add keyboard shortcuts for better accessibility
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && e.target.id === 'battery') {
+                optimizeRoute();
+            }
+        });
+
+        // Add real-time battery validation
+        document.getElementById('battery').addEventListener('input', (e) => {
+            const value = parseInt(e.target.value);
+            const button = document.querySelector('.optimize-btn');
+            
+            if (value < 10) {
+                e.target.style.borderColor = '#ef4444';
+                button.disabled = true;
+                button.textContent = '⚠️ Battery Too Low';
+            } else if (value > 100) {
+                e.target.style.borderColor = '#ef4444';
+                button.disabled = true;
+                button.textContent = '⚠️ Invalid Battery Level';
+            } else {
+                e.target.style.borderColor = '#22c55e';
+                button.disabled = false;
+                button.textContent = '🚗 Optimize Route';
+            }
+        });
+
+        // Add smooth animations for better user experience
+        const observerOptions = {
+            threshold: 0.1,
+            rootMargin: '0px 0px -50px 0px'
+        };
+
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    entry.target.style.opacity = '1';
+                    entry.target.style.transform = 'translateY(0)';
+                }
+            });
+        }, observerOptions);
+
+        // Observe elements for animation
+        document.addEventListener('DOMContentLoaded', () => {
+            const animateElements = document.querySelectorAll('.analysis-card, .map-section');
+            animateElements.forEach(el => {
+                el.style.opacity = '0';
+                el.style.transform = 'translateY(20px)';
+                el.style.transition = 'all 0.6s ease';
+                observer.observe(el);
+            });
+        });
+    </script>
+</body>
+</html>
